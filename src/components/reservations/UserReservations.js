@@ -13,9 +13,11 @@ import {
   CheckCircle2,
   AlertCircle,
   XCircle,
+  Receipt,
 } from "lucide-react";
 import LogoutButton from "@/components/auth/LogoutButton";
 import Brand from "@/components/Brand";
+import PaymentReceiptModal from "@/components/agent-paiement/PaymentReceiptModal";
 import styles from "./UserReservations.module.css";
 
 const PURPOSE_LABELS = {
@@ -23,6 +25,13 @@ const PURPOSE_LABELS = {
   PERSONAL_TASK: "Travail personnel",
   MEETING: "Réunion",
   GROUP_TRAINING: "Formation de groupe",
+};
+
+const ROOM_TYPE_LABELS = {
+  INDIVIDUAL: "Bureau individuel",
+  MEETING: "Salle de réunion",
+  TRAINING: "Salle de formation",
+  OTHER: "Autre",
 };
 
 const STATUS_CONFIG = {
@@ -44,6 +53,8 @@ export default function UserReservations({ user }) {
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState(null);
+  const [activeReceipt, setActiveReceipt] = useState(null);
+  const [loadingReceiptId, setLoadingReceiptId] = useState(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -97,6 +108,25 @@ export default function UserReservations({ user }) {
       setError("Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.");
     } finally {
       setCancellingId(null);
+    }
+  }
+
+  async function handleViewReceipt(res) {
+    const targetId = res.payment?.id || res.id;
+    setLoadingReceiptId(res.id);
+    setError("");
+    try {
+      const response = await fetch(`/api/payments/${targetId}/receipt`);
+      const data = await response.json();
+      if (!response.ok) {
+        setError(data.message || "Impossible de charger le reçu de paiement.");
+        return;
+      }
+      setActiveReceipt(data.receipt);
+    } catch {
+      setError("Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.");
+    } finally {
+      setLoadingReceiptId(null);
     }
   }
 
@@ -163,6 +193,7 @@ export default function UserReservations({ user }) {
       <section className={styles.mainArea}>
         <header className={styles.topbar}>
           <div className={styles.breadcrumb}>Espace personnel <span>/</span> <strong>Mes réservations</strong></div>
+          <div className={styles.topbarRight}><span className={styles.onlineDot} /> Créneaux actifs</div>
         </header>
 
         <div className={styles.content}>
@@ -175,27 +206,31 @@ export default function UserReservations({ user }) {
               </p>
             </div>
             <div className={styles.headingIcon} aria-hidden="true">
-              <CalendarDays size={26} strokeWidth={1.8} />
+              <CalendarDays size={28} strokeWidth={1.8} />
             </div>
           </section>
 
           {notice && (
             <p role="status" className={styles.alertSuccess}>
-              <CheckCircle2 size={18} style={{ display: "inline", verticalAlign: "text-bottom", marginRight: 8 }} />
-              {notice}
+              <CheckCircle2 size={18} />
+              <span>{notice}</span>
             </p>
           )}
 
           {error && (
             <p role="alert" className={styles.alertError}>
-              <AlertCircle size={18} style={{ display: "inline", verticalAlign: "text-bottom", marginRight: 8 }} />
-              {error}
+              <AlertCircle size={18} />
+              <span>{error}</span>
             </p>
           )}
 
           <section className={styles.card} aria-labelledby="reservations-title">
-            <div className={styles.cardHeader}>
-              <h2 id="reservations-title">Historique & créneaux réservés</h2>
+            <div className={styles.cardHeading}>
+              <div>
+                <span className={styles.sectionEyebrow}>RÉSERVATIONS</span>
+                <h2 id="reservations-title">Vos créneaux réservés</h2>
+                <p>Retrouvez l’ensemble des salles et créneaux horaires bloqués pour vos activités.</p>
+              </div>
               <span className={styles.countBadge}>
                 {reservations.length} {reservations.length > 1 ? "réservations" : "réservation"}
               </span>
@@ -234,24 +269,34 @@ export default function UserReservations({ user }) {
                         </div>
                         <div className={styles.itemDetails}>
                           <h3>{res.room?.name || "Salle"}</h3>
+                          <p>{ROOM_TYPE_LABELS[res.room?.roomType] ?? "Salle"}</p>
                           <div className={styles.itemMeta}>
-                            <span className={styles.metaItem}>
-                              <strong>{PURPOSE_LABELS[res.purpose] || res.purpose}</strong>
+                            <span className={`${styles.metaPill} ${styles.metaPillPrimary}`}>
+                              {PURPOSE_LABELS[res.purpose] || res.purpose}
                             </span>
-                            <span>•</span>
-                            <span className={styles.metaItem}>
-                              <CalendarDays size={14} />
+                            <span className={styles.metaPill}>
+                              <CalendarDays size={13} />
                               {dateStr}
                             </span>
-                            <span>•</span>
-                            <span className={styles.metaItem}>
-                              <Clock size={14} />
+                            <span className={styles.metaPill}>
+                              <Clock size={13} />
                               {timeStr}
                             </span>
-                            <span>•</span>
-                            <span className={styles.metaItem}>
-                              <Users size={14} />
+                            <span className={styles.metaPill}>
+                              <Users size={13} />
                               {res.participants} pers.
+                            </span>
+                            <span className={`${styles.metaPill} ${styles.metaPillCost}`}>
+                              <Receipt size={13} />
+                              <span>
+                                {res.status === "CONFIRMED" ? "Payé : " : "À payer : "}
+                                <strong>
+                                  {res.formattedTotalAmount ||
+                                    (res.totalAmount !== null && res.totalAmount !== undefined
+                                      ? `${Number(res.totalAmount).toFixed(2)} DT`
+                                      : "—")}
+                                </strong>
+                              </span>
                             </span>
                           </div>
                         </div>
@@ -264,6 +309,18 @@ export default function UserReservations({ user }) {
                           {res.status === "PENDING_PAYMENT" && <Clock size={14} />}
                           {statusInfo.label}
                         </span>
+
+                        {res.status === "CONFIRMED" && res.payment && (
+                          <button
+                            type="button"
+                            onClick={() => handleViewReceipt(res)}
+                            disabled={loadingReceiptId === res.id}
+                            className={styles.cancelButton}
+                            style={{ color: "#2f6b53", borderColor: "#b9d7c5" }}
+                          >
+                            {loadingReceiptId === res.id ? "Chargement…" : "Voir le reçu"}
+                          </button>
+                        )}
 
                         {res.status !== "CANCELLED" && (
                           <button
@@ -284,6 +341,11 @@ export default function UserReservations({ user }) {
           </section>
         </div>
       </section>
+
+      <PaymentReceiptModal
+        receipt={activeReceipt}
+        onClose={() => setActiveReceipt(null)}
+      />
     </main>
   );
 }
