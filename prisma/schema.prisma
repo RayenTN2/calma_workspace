@@ -32,6 +32,7 @@ model User {
   refreshTokens RefreshToken[]
   role UserRole @default(USER)
   reservations Reservation[]
+  recordedPayments Payment[] @relation("AgentPayments")
 
   @@map("users")
 }
@@ -148,8 +149,39 @@ model Reservation {
 
   user User @relation(fields: [userId], references: [id])
   room Room @relation(fields: [roomId], references: [id])
+  payment Payment?
 
   @@index([roomId, startAt, endAt])
   @@index([userId])
   @@map("reservations")
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  BANK_TRANSFER
+  CHEQUE
+
+  @@map("payment_method")
+}
+
+model Payment {
+  id            String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  reservationId String        @unique @map("reservation_id") @db.Uuid
+  agentId       String        @map("agent_id") @db.Uuid
+  amount        Decimal       @db.Decimal(10, 2)
+  currency      String        @default("DT") @db.VarChar(10)
+  method        PaymentMethod
+  reference     String?       @db.VarChar(100)
+  receiptNumber String        @unique @map("receipt_number") @db.VarChar(50)
+  notes         String?       @db.VarChar(500)
+  paidAt        DateTime      @default(now()) @map("paid_at") @db.Timestamptz(6)
+  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  agent       User        @relation("AgentPayments", fields: [agentId], references: [id])
+
+  @@index([agentId])
+  @@index([paidAt])
+  @@map("payments")
 }

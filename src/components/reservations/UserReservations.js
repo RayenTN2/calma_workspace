@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import LogoutButton from "@/components/auth/LogoutButton";
 import Brand from "@/components/Brand";
+import PaymentReceiptModal from "@/components/agent-paiement/PaymentReceiptModal";
 import styles from "./UserReservations.module.css";
 
 const PURPOSE_LABELS = {
@@ -52,6 +53,8 @@ export default function UserReservations({ user }) {
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState(null);
+  const [activeReceipt, setActiveReceipt] = useState(null);
+  const [loadingReceiptId, setLoadingReceiptId] = useState(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -105,6 +108,25 @@ export default function UserReservations({ user }) {
       setError("Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.");
     } finally {
       setCancellingId(null);
+    }
+  }
+
+  async function handleViewReceipt(res) {
+    const targetId = res.payment?.id || res.id;
+    setLoadingReceiptId(res.id);
+    setError("");
+    try {
+      const response = await fetch(`/api/payments/${targetId}/receipt`);
+      const data = await response.json();
+      if (!response.ok) {
+        setError(data.message || "Impossible de charger le reçu de paiement.");
+        return;
+      }
+      setActiveReceipt(data.receipt);
+    } catch {
+      setError("Impossible de joindre le serveur. Vérifiez votre connexion puis réessayez.");
+    } finally {
+      setLoadingReceiptId(null);
     }
   }
 
@@ -288,6 +310,18 @@ export default function UserReservations({ user }) {
                           {statusInfo.label}
                         </span>
 
+                        {res.status === "CONFIRMED" && res.payment && (
+                          <button
+                            type="button"
+                            onClick={() => handleViewReceipt(res)}
+                            disabled={loadingReceiptId === res.id}
+                            className={styles.cancelButton}
+                            style={{ color: "#2f6b53", borderColor: "#b9d7c5" }}
+                          >
+                            {loadingReceiptId === res.id ? "Chargement…" : "Voir le reçu"}
+                          </button>
+                        )}
+
                         {res.status !== "CANCELLED" && (
                           <button
                             type="button"
@@ -307,6 +341,11 @@ export default function UserReservations({ user }) {
           </section>
         </div>
       </section>
+
+      <PaymentReceiptModal
+        receipt={activeReceipt}
+        onClose={() => setActiveReceipt(null)}
+      />
     </main>
   );
 }
