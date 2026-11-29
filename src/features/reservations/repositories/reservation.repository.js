@@ -78,6 +78,16 @@ export async function findReservationById(id, client = prisma) {
           email: true,
         },
       },
+      payment: {
+        select: {
+          id: true,
+          receiptNumber: true,
+          amount: true,
+          currency: true,
+          method: true,
+          paidAt: true,
+        },
+      },
     },
   });
 }
@@ -93,6 +103,16 @@ export async function findReservationsByUserId(userId, client = prisma) {
           capacity: true,
           roomType: true,
           customRoomType: true,
+        },
+      },
+      payment: {
+        select: {
+          id: true,
+          receiptNumber: true,
+          amount: true,
+          currency: true,
+          method: true,
+          paidAt: true,
         },
       },
     },
