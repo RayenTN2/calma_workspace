@@ -8,6 +8,7 @@ import {
   Check,
   ChevronDown,
   DoorOpen,
+  FileCheck2,
   LoaderCircle,
   Monitor,
   Pencil,
@@ -334,6 +335,10 @@ export default function RoomsDashboard({ user }) {
             <span>Équipements</span>
             <span className={styles.navCount}>{equipment.length}</span>
           </a>
+          <Link className={styles.navLink} href="/autorisations-parentales">
+            <FileCheck2 size={18} strokeWidth={1.8} />
+            <span>Autorisations parentales</span>
+          </Link>
         </nav>
         <div className={styles.sidebarBottom}>
           <div className={styles.profileCard}>

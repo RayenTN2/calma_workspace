@@ -45,5 +45,7 @@ export const config = {
     "/agent-paiement/:path*",
     "/agent-suivi/:path*",
     "/reservations/:path*",
+    "/api/parental-authorizations/:path*",
+    "/autorisations-parentales/:path*",
   ],
 };

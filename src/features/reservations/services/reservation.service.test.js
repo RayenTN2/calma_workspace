@@ -7,6 +7,8 @@ jest.mock("@/infrastructure/database/prisma", () => ({
 }));
 
 jest.mock("../repositories/reservation.repository", () => ({
+  findReservationUserProfile: jest.fn(),
+  hasValidatedParentalAuthorization: jest.fn(),
   findRoomById: jest.fn(),
   findConflictingReservations: jest.fn(),
   createReservation: jest.fn(),
@@ -18,6 +20,8 @@ jest.mock("../repositories/reservation.repository", () => ({
 
 const { prisma } = require("@/infrastructure/database/prisma");
 const {
+  findReservationUserProfile,
+  hasValidatedParentalAuthorization,
   findRoomById,
   findConflictingReservations,
   createReservation: createReservationRecord,
@@ -39,6 +43,8 @@ describe("Reservation Service", () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
+    findReservationUserProfile.mockResolvedValue({ profileType: "STUDENT" });
+    hasValidatedParentalAuthorization.mockResolvedValue(false);
   });
 
   describe("createReservation", () => {

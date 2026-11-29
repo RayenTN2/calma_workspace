@@ -10,6 +10,25 @@ export async function findRoomById(roomId, client = prisma) {
   });
 }
 
+export async function findReservationUserProfile(userId, client = prisma) {
+  return client.user.findUnique({
+    where: { id: userId },
+    select: { profileType: true },
+  });
+}
+
+export async function hasValidatedParentalAuthorization(clientId, client = prisma) {
+  const authorization = await client.parentalAuthorization.findFirst({
+    where: {
+      clientId,
+      status: "VALIDEE",
+    },
+    select: { id: true },
+  });
+
+  return authorization !== null;
+}
+
 export async function findConflictingReservations(
   client,
   { roomId, windowStart, windowEnd, excludeReservationId }
