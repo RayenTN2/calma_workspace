@@ -9,17 +9,21 @@ export const ROLES = Object.freeze({
 });
 
 export const ALL_ROLES = Object.freeze(Object.values(ROLES));
+export const PARENTAL_AUTHORIZATION_REVIEWER_ROLES = Object.freeze([
+  ROLES.GERANT,
+  ROLES.AGENT_PAIEMENT,
+  ROLES.AGENT_SUIVI,
+]);
 
 export const LOGIN_PATH = "/login";
 export const ACCESS_DENIED_PATH = "/acces-refuse";
 
 // Page vers laquelle chaque rôle arrive après la connexion.
-// Les espaces agents seront créés aux Sprints 3 (US-09, US-10).
 const ROLE_HOME_PATHS = Object.freeze({
   [ROLES.USER]: "/rooms",
   [ROLES.GERANT]: "/gerant/salles",
-  [ROLES.AGENT_PAIEMENT]: "/agent-paiement",
-  [ROLES.AGENT_SUIVI]: "/agent-suivi",
+  [ROLES.AGENT_PAIEMENT]: "/autorisations-parentales",
+  [ROLES.AGENT_SUIVI]: "/autorisations-parentales",
 });
 
 export function getHomePathForRole(role) {
@@ -33,6 +37,7 @@ export const PROTECTED_ROUTES = Object.freeze([
   { prefix: "/agent-paiement", roles: [ROLES.AGENT_PAIEMENT] },
   { prefix: "/agent-suivi", roles: [ROLES.AGENT_SUIVI] },
   { prefix: "/reservations", roles: ALL_ROLES },
+  { prefix: "/autorisations-parentales", roles: PARENTAL_AUTHORIZATION_REVIEWER_ROLES },
 ]);
 
 /** Rôles autorisés pour un chemin, ou null si la page est publique. */

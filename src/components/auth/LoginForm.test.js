@@ -78,13 +78,16 @@ describe("LoginForm — connexion échouée", () => {
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
-  test("email non vérifié", async () => {
+  test("redirige vers la vérification avec l'adresse d'un compte non vérifié", async () => {
     mockApi({ loginStatus: 403 });
     render(<LoginForm />);
 
-    fillAndSubmit();
+    fillAndSubmit("  Client@Calma.tn  ");
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(LOGIN_MESSAGES.emailNotVerified);
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith("/auth/verify-email?email=client%40calma.tn")
+    );
+    expect(mockRefresh).not.toHaveBeenCalled();
   });
 
   test("erreur serveur", async () => {

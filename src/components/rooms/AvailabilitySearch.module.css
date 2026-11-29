@@ -310,6 +310,7 @@
 
 .field {
   display: grid;
+  align-content: start;
   min-width: 0;
   gap: 8px;
   align-content: start;

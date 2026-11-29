@@ -9,6 +9,8 @@ import {
   validateDuration,
 } from "../validators/reservation.validator";
 import {
+  findReservationUserProfile,
+  hasValidatedParentalAuthorization,
   findRoomById,
   findConflictingReservations,
   createReservation as createReservationRecord,
@@ -41,6 +43,19 @@ export async function createReservation({ userId, payload }) {
 
   // 2. Perform room verification and conflict check in a transaction
   return prisma.$transaction(async (tx) => {
+    const reservationUser = await findReservationUserProfile(userId, tx);
+    if (
+      reservationUser?.profileType === "PUPIL"
+      && !(await hasValidatedParentalAuthorization(userId, tx))
+    ) {
+      const error = createError(
+        "Une autorisation parentale validée est obligatoire pour réserver pour un élève du secondaire.",
+        403,
+      );
+      error.code = "PARENTAL_AUTHORIZATION_REQUIRED";
+      throw error;
+    }
+
     // Check room existence and status
     const room = await findRoomById(roomId, tx);
 

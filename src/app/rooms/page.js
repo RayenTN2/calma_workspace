@@ -18,6 +18,7 @@ export default async function RoomsPage() {
             firstName: authenticatedUser.firstName,
             lastName: authenticatedUser.lastName,
             role: authenticatedUser.role,
+            profileType: authenticatedUser.profileType,
           };
         }
       }

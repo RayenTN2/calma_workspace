@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Eye, EyeOff, Info, LoaderCircle, LogIn } from "lucide-react";
 
-import { login, validateLoginInput } from "@/features/auth/client/auth-client";
+import { login, LOGIN_MESSAGES, validateLoginInput } from "@/features/auth/client/auth-client";
 import { getHomePathForRole } from "@/features/auth/roles";
 
 // Messages affichés selon le motif d'arrivée sur la page (?reason=...).
@@ -40,6 +40,10 @@ export default function LoginForm({ next = null, reason = null }) {
     const result = await login({ email, password });
 
     if (!result.ok) {
+      if (result.message === LOGIN_MESSAGES.emailNotVerified) {
+        router.replace(`/auth/verify-email?email=${encodeURIComponent(email.trim().toLowerCase())}`);
+        return;
+      }
       setError(result.message);
       setPassword("");
       setSubmitting(false);

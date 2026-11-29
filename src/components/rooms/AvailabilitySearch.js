@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Armchair, CalendarDays, CheckCircle2, Clock3, DoorOpen, LogIn, Monitor, Search, Users, Receipt } from "lucide-react";
 import LogoutButton from "@/components/auth/LogoutButton";
 import Brand from "@/components/Brand";
+import ParentalAuthorizationPanel from "@/components/parental-authorizations/ParentalAuthorizationPanel";
 import styles from "./AvailabilitySearch.module.css";
 import {
   BOOKING_MAX_DURATION_MINUTES,
@@ -248,6 +249,8 @@ export default function AvailabilitySearch({ user }) {
             <Armchair size={28} strokeWidth={1.8} />
           </div>
         </section>
+
+        {user?.profileType === "PUPIL" && <ParentalAuthorizationPanel />}
 
         <section className={styles.searchCard} aria-labelledby="criteria-title">
           <div className={styles.cardHeading}>

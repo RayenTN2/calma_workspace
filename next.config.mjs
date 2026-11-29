@@ -3,6 +3,7 @@ const nextConfig = {
   /* config options here */
   experimental: {
     agentFeedback: true,
+    proxyClientMaxBodySize: "6mb",
   },
   turbopack: {
     rules: {
