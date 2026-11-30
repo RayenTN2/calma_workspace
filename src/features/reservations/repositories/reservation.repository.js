@@ -10,6 +10,25 @@ export async function findRoomById(roomId, client = prisma) {
   });
 }
 
+export async function findReservationUserProfile(userId, client = prisma) {
+  return client.user.findUnique({
+    where: { id: userId },
+    select: { profileType: true },
+  });
+}
+
+export async function hasValidatedParentalAuthorization(clientId, client = prisma) {
+  const authorization = await client.parentalAuthorization.findFirst({
+    where: {
+      clientId,
+      status: "VALIDEE",
+    },
+    select: { id: true },
+  });
+
+  return authorization !== null;
+}
+
 export async function findConflictingReservations(
   client,
   { roomId, windowStart, windowEnd, excludeReservationId }
@@ -41,6 +60,7 @@ export async function createReservation(client, data) {
       startAt: data.startAt,
       endAt: data.endAt,
       participants: data.participants,
+      ...(data.totalAmount !== undefined ? { totalAmount: data.totalAmount } : {}),
     },
     include: {
       room: {
@@ -77,6 +97,16 @@ export async function findReservationById(id, client = prisma) {
           email: true,
         },
       },
+      payment: {
+        select: {
+          id: true,
+          receiptNumber: true,
+          amount: true,
+          currency: true,
+          method: true,
+          paidAt: true,
+        },
+      },
     },
   });
 }
@@ -92,6 +122,16 @@ export async function findReservationsByUserId(userId, client = prisma) {
           capacity: true,
           roomType: true,
           customRoomType: true,
+        },
+      },
+      payment: {
+        select: {
+          id: true,
+          receiptNumber: true,
+          amount: true,
+          currency: true,
+          method: true,
+          paidAt: true,
         },
       },
     },
@@ -135,8 +175,46 @@ export async function updateReservationStatus(id, status, client = prisma) {
           name: true,
           capacity: true,
           roomType: true,
+          customRoomType: true,
         },
       },
     },
+  });
+}
+
+export async function findReservationsDueForReminder({
+  windowStart,
+  windowEnd,
+  client = prisma,
+}) {
+  return client.reservation.findMany({
+    where: {
+      status: { in: BLOCKING_STATUSES },
+      startAt: { gt: windowStart, lte: windowEnd },
+      reminderSentAt: null,
+    },
+    include: {
+      room: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+      user: {
+        select: {
+          id: true,
+          firstName: true,
+          email: true,
+        },
+      },
+    },
+    orderBy: { startAt: "asc" },
+  });
+}
+
+export async function markReminderSent(id, sentAt, client = prisma) {
+  return client.reservation.update({
+    where: { id },
+    data: { reminderSentAt: sentAt },
   });
 }

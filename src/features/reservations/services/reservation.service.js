@@ -2,6 +2,7 @@ import { prisma } from "@/infrastructure/database/prisma";
 import {
   BOOKING_BUFFER_MINUTES,
   PURPOSE_TO_ROOM_TYPE,
+  REMINDER_WINDOW_MINUTES,
 } from "../config";
 import {
   validateCreateReservation,
@@ -9,6 +10,8 @@ import {
   validateDuration,
 } from "../validators/reservation.validator";
 import {
+  findReservationUserProfile,
+  hasValidatedParentalAuthorization,
   findRoomById,
   findConflictingReservations,
   createReservation as createReservationRecord,
@@ -16,8 +19,19 @@ import {
   findReservationsByUserId,
   findAllReservations,
   updateReservationStatus,
+  findReservationsDueForReminder,
+  markReminderSent,
 } from "../repositories/reservation.repository";
+import { findUserById } from "@/features/auth/repositories/auth.repository";
+import {
+  sendReservationConfirmationEmail,
+  sendReservationReminderEmail,
+} from "@/infrastructure/email/mailer";
 import { hasOverlap } from "@/features/availability/utils/overlap";
+import {
+  calculateReservationCost,
+  enrichReservationWithCost,
+} from "./pricing.service";
 
 function createError(message, status) {
   const error = new Error(message);
@@ -37,6 +51,19 @@ export async function createReservation({ userId, payload }) {
 
   // 2. Perform room verification and conflict check in a transaction
   return prisma.$transaction(async (tx) => {
+    const reservationUser = await findReservationUserProfile(userId, tx);
+    if (
+      reservationUser?.profileType === "PUPIL"
+      && !(await hasValidatedParentalAuthorization(userId, tx))
+    ) {
+      const error = createError(
+        "Une autorisation parentale validée est obligatoire pour réserver pour un élève du secondaire.",
+        403,
+      );
+      error.code = "PARENTAL_AUTHORIZATION_REQUIRED";
+      throw error;
+    }
+
     // Check room existence and status
     const room = await findRoomById(roomId, tx);
 
@@ -97,8 +124,18 @@ export async function createReservation({ userId, payload }) {
       throw err;
     }
 
-    // Create reservation with PENDING_PAYMENT status
-    return createReservationRecord(tx, {
+    // Calculate reservation cost automatically (US-08)
+    const cost = calculateReservationCost({
+      room,
+      startAt,
+      endAt,
+      purpose,
+      participants,
+      pricingMode: payload.pricingMode,
+    });
+
+    // Create reservation with PENDING_PAYMENT status and computed total amount
+    const created = await createReservationRecord(tx, {
       userId,
       roomId,
       purpose,
@@ -106,16 +143,47 @@ export async function createReservation({ userId, payload }) {
       startAt,
       endAt,
       status: "PENDING_PAYMENT",
+      totalAmount: cost.amount,
     });
+
+    const enriched = enrichReservationWithCost({
+      ...created,
+      room: created.room || room,
+      startAt: created.startAt || startAt,
+      endAt: created.endAt || endAt,
+      totalAmount: created.totalAmount ?? cost.amount,
+      cost,
+    });
+
+    // 5. Notification de confirmation par email (ne fait pas échouer la réservation)
+    try {
+      const user = await findUserById(userId);
+      if (user?.email) {
+        await sendReservationConfirmationEmail({
+          to: user.email,
+          firstName: user.firstName,
+          roomName: room.name,
+          startAt,
+          endAt,
+          purpose,
+          totalAmount: Number(cost.amount),
+        });
+      }
+    } catch (emailError) {
+      console.error("Échec de l'envoi de l'email de confirmation:", emailError);
+    }
+
+    return enriched;
   });
 }
 
 export async function getReservationsForUser(userId, role) {
-  if (role === "GERANT") {
-    return findAllReservations();
-  }
+  const reservations =
+    role === "GERANT"
+      ? await findAllReservations()
+      : await findReservationsByUserId(userId);
 
-  return findReservationsByUserId(userId);
+  return reservations.map(enrichReservationWithCost);
 }
 
 export async function getReservation(id, { userId, role }) {
@@ -132,7 +200,7 @@ export async function getReservation(id, { userId, role }) {
     );
   }
 
-  return reservation;
+  return enrichReservationWithCost(reservation);
 }
 
 export async function cancelReservation(id, { userId, role }) {
@@ -153,5 +221,67 @@ export async function cancelReservation(id, { userId, role }) {
     throw createError("This reservation is already cancelled.", 400);
   }
 
-  return updateReservationStatus(id, "CANCELLED");
+  const updated = await updateReservationStatus(id, "CANCELLED");
+  return enrichReservationWithCost(updated);
+}
+
+/**
+ * Envoie un email de rappel pour chaque réservation à venir (statut bloquant)
+ * dont le créneau débute dans la fenêtre de rappel et qui n'a pas encore été rappelée.
+ * Marque chaque réservation traitée pour ne pas renvoyer de rappel en double.
+ */
+export async function sendUpcomingReservationReminders() {
+  const now = new Date();
+  const windowEnd = new Date(
+    now.getTime() + REMINDER_WINDOW_MINUTES * 60 * 1000,
+  );
+
+  const reservations = await findReservationsDueForReminder({
+    windowStart: now,
+    windowEnd,
+  });
+
+  const results = [];
+
+  for (const reservation of reservations) {
+    const user = reservation.user;
+    if (!user?.email) {
+      results.push({
+        id: reservation.id,
+        sent: false,
+        reason: "No email address.",
+      });
+      continue;
+    }
+
+    try {
+      await sendReservationReminderEmail({
+        to: user.email,
+        firstName: user.firstName,
+        roomName: reservation.room.name,
+        startAt: reservation.startAt,
+        endAt: reservation.endAt,
+      });
+
+      await markReminderSent(reservation.id, now);
+
+      results.push({
+        id: reservation.id,
+        sent: true,
+        to: user.email,
+      });
+    } catch (emailError) {
+      console.error(
+        `Échec de l'envoi du rappel pour la réservation ${reservation.id}:`,
+        emailError,
+      );
+      results.push({
+        id: reservation.id,
+        sent: false,
+        reason: emailError.message,
+      });
+    }
+  }
+
+  return { processed: reservations.length, results };
 }

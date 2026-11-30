@@ -104,8 +104,11 @@ describe("RegisterForm — Inscription valide pour chaque profil", () => {
         screen.getByText(`sami.${profileValue.toLowerCase()}@calma.tn`)
       ).toBeInTheDocument();
       expect(
-        screen.getByRole("link", { name: /aller à la page de connexion/i })
-      ).toHaveAttribute("href", "/login");
+        screen.getByRole("link", { name: /vérifier mon adresse e-mail/i })
+      ).toHaveAttribute(
+        "href",
+        `/auth/verify-email?email=sami.${profileValue.toLowerCase()}%40calma.tn`
+      );
     }
   );
 });
