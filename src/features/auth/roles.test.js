@@ -11,8 +11,8 @@ describe("getHomePathForRole", () => {
   test.each([
     [ROLES.USER, "/rooms"],
     [ROLES.GERANT, "/gerant/salles"],
-    [ROLES.AGENT_PAIEMENT, "/autorisations-parentales"],
-    [ROLES.AGENT_SUIVI, "/agent-suivi"],
+    [ROLES.AGENT_PAIEMENT, "/agent-paiement"],
+    [ROLES.AGENT_SUIVI, "/autorisations-parentales"],
   ])("%s arrive sur %s", (role, path) => {
     expect(getHomePathForRole(role)).toBe(path);
   });

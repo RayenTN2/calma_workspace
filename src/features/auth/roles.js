@@ -22,9 +22,8 @@ export const ACCESS_DENIED_PATH = "/acces-refuse";
 const ROLE_HOME_PATHS = Object.freeze({
   [ROLES.USER]: "/rooms",
   [ROLES.GERANT]: "/gerant/salles",
-  [ROLES.AGENT_PAIEMENT]: "/autorisations-parentales",
-  // Planning du jour (US-10) ; les autorisations parentales restent accessibles depuis son menu.
-  [ROLES.AGENT_SUIVI]: "/agent-suivi",
+  [ROLES.AGENT_PAIEMENT]: "/agent-paiement",
+  [ROLES.AGENT_SUIVI]: "/autorisations-parentales",
 });
 
 export function getHomePathForRole(role) {
