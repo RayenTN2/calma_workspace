@@ -22,7 +22,7 @@ export const ACCESS_DENIED_PATH = "/acces-refuse";
 const ROLE_HOME_PATHS = Object.freeze({
   [ROLES.USER]: "/rooms",
   [ROLES.GERANT]: "/gerant/salles",
-  [ROLES.AGENT_PAIEMENT]: "/autorisations-parentales",
+  [ROLES.AGENT_PAIEMENT]: "/agent-paiement",
   [ROLES.AGENT_SUIVI]: "/autorisations-parentales",
 });
 

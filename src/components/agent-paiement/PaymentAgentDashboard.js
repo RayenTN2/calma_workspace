@@ -260,7 +260,7 @@ export default function PaymentAgentDashboard({ user }) {
     <main className={styles.shell}>
       <aside className={styles.sidebar}>
         <Brand />
-        <div className={styles.workspaceLabel}>ESPACE CAISSE</div>
+        <div className={styles.workspaceLabel}>ESPACE DE GESTION</div>
         <nav className={styles.nav} aria-label="Navigation agent de paiement">
           <Link
             className={`${styles.navLink} ${styles.navActive}`}
@@ -299,7 +299,7 @@ export default function PaymentAgentDashboard({ user }) {
             <strong>Encaissement & Reçus</strong>
           </div>
           <div className={styles.topbarRight}>
-            <span className={styles.onlineDot} /> Guichet actif
+            <span className={styles.onlineDot} /> Espace sécurisé
           </div>
         </header>
 
