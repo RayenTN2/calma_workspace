@@ -146,6 +146,7 @@ model Reservation {
   participants Int
   totalAmount  Decimal?           @map("total_amount") @db.Decimal(10, 2)
   createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  reminderSentAt DateTime?       @map("reminder_sent_at") @db.Timestamptz(6)
 
   user User @relation(fields: [userId], references: [id])
   room Room @relation(fields: [roomId], references: [id])
