@@ -23,7 +23,8 @@ const ROLE_HOME_PATHS = Object.freeze({
   [ROLES.USER]: "/rooms",
   [ROLES.GERANT]: "/gerant/salles",
   [ROLES.AGENT_PAIEMENT]: "/autorisations-parentales",
-  [ROLES.AGENT_SUIVI]: "/autorisations-parentales",
+  // Planning du jour (US-10) ; les autorisations parentales restent accessibles depuis son menu.
+  [ROLES.AGENT_SUIVI]: "/agent-suivi",
 });
 
 export function getHomePathForRole(role) {
