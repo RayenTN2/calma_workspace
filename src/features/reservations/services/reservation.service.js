@@ -39,6 +39,28 @@ function createError(message, status) {
   return error;
 }
 
+const CONFLICT_MESSAGE =
+  "Ce créneau chevauche une réservation existante (temps de battement inclus).";
+
+function conflictError() {
+  const err = createError(CONFLICT_MESSAGE, 409);
+  err.code = "CONFLICT";
+  return err;
+}
+
+// Refus du garde PostgreSQL (prisma/sql/reservation_overlap_guard.sql, code 23P01).
+// Arrive quand deux demandes simultanées passent la vérification applicative en même
+// temps : la base n'en accepte qu'une, l'autre doit recevoir 409 et non 500 (S2-T16).
+export function isOverlapViolation(error) {
+  if (!error) return false;
+  const cause = error.meta?.driverAdapterError?.cause;
+  return (
+    cause?.originalCode === "23P01" ||
+    cause?.code === "23P01" ||
+    /\b23P01\b/.test(String(error.message ?? ""))
+  );
+}
+
 export async function createReservation({ userId, payload }) {
   // 1. Validate payload
   const { error, value } = validateCreateReservation(payload);
@@ -50,7 +72,9 @@ export async function createReservation({ userId, payload }) {
   const { roomId, purpose, participants, startAt, endAt } = value;
 
   // 2. Perform room verification and conflict check in a transaction
-  return prisma.$transaction(async (tx) => {
+  let result;
+  try {
+    result = await prisma.$transaction(async (tx) => {
     const reservationUser = await findReservationUserProfile(userId, tx);
     if (
       reservationUser?.profileType === "PUPIL"
@@ -115,13 +139,8 @@ export async function createReservation({ userId, payload }) {
       )
     );
 
-     if (isConflicting) {
-      const err = createError(
-        "Ce créneau chevauche une réservation existante (temps de battement inclus).",
-        409
-      );
-      err.code = "CONFLICT";
-      throw err;
+    if (isConflicting) {
+      throw conflictError();
     }
 
     // Calculate reservation cost automatically (US-08)
@@ -155,26 +174,35 @@ export async function createReservation({ userId, payload }) {
       cost,
     });
 
-    // 5. Notification de confirmation par email (ne fait pas échouer la réservation)
-    try {
-      const user = await findUserById(userId);
-      if (user?.email) {
-        await sendReservationConfirmationEmail({
-          to: user.email,
-          firstName: user.firstName,
-          roomName: room.name,
-          startAt,
-          endAt,
-          purpose,
-          totalAmount: Number(cost.amount),
-        });
-      }
-    } catch (emailError) {
-      console.error("Échec de l'envoi de l'email de confirmation:", emailError);
-    }
-
-    return enriched;
+    return { enriched, room, cost };
   });
+  } catch (error) {
+    if (isOverlapViolation(error)) throw conflictError();
+    throw error;
+  }
+
+  // 5. Notification de confirmation par email, APRÈS la validation de la transaction :
+  // un serveur SMTP lent ne doit ni bloquer la base ni faire expirer la transaction
+  // (5 s par défaut), et un email n'est jamais envoyé pour une réservation annulée
+  // par la base. Un échec d'envoi ne fait pas échouer la réservation.
+  try {
+    const user = await findUserById(userId);
+    if (user?.email) {
+      await sendReservationConfirmationEmail({
+        to: user.email,
+        firstName: user.firstName,
+        roomName: result.room.name,
+        startAt,
+        endAt,
+        purpose,
+        totalAmount: Number(result.cost.amount),
+      });
+    }
+  } catch (emailError) {
+    console.error("Échec de l'envoi de l'email de confirmation:", emailError);
+  }
+
+  return result.enriched;
 }
 
 export async function getReservationsForUser(userId, role) {
