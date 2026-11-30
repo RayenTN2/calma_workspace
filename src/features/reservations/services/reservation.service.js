@@ -2,6 +2,7 @@ import { prisma } from "@/infrastructure/database/prisma";
 import {
   BOOKING_BUFFER_MINUTES,
   PURPOSE_TO_ROOM_TYPE,
+  REMINDER_WINDOW_MINUTES,
 } from "../config";
 import {
   validateCreateReservation,
@@ -18,7 +19,14 @@ import {
   findReservationsByUserId,
   findAllReservations,
   updateReservationStatus,
+  findReservationsDueForReminder,
+  markReminderSent,
 } from "../repositories/reservation.repository";
+import { findUserById } from "@/features/auth/repositories/auth.repository";
+import {
+  sendReservationConfirmationEmail,
+  sendReservationReminderEmail,
+} from "@/infrastructure/email/mailer";
 import { hasOverlap } from "@/features/availability/utils/overlap";
 import {
   calculateReservationCost,
@@ -138,7 +146,7 @@ export async function createReservation({ userId, payload }) {
       totalAmount: cost.amount,
     });
 
-    return enrichReservationWithCost({
+    const enriched = enrichReservationWithCost({
       ...created,
       room: created.room || room,
       startAt: created.startAt || startAt,
@@ -146,6 +154,26 @@ export async function createReservation({ userId, payload }) {
       totalAmount: created.totalAmount ?? cost.amount,
       cost,
     });
+
+    // 5. Notification de confirmation par email (ne fait pas échouer la réservation)
+    try {
+      const user = await findUserById(userId);
+      if (user?.email) {
+        await sendReservationConfirmationEmail({
+          to: user.email,
+          firstName: user.firstName,
+          roomName: room.name,
+          startAt,
+          endAt,
+          purpose,
+          totalAmount: Number(cost.amount),
+        });
+      }
+    } catch (emailError) {
+      console.error("Échec de l'envoi de l'email de confirmation:", emailError);
+    }
+
+    return enriched;
   });
 }
 
@@ -195,4 +223,65 @@ export async function cancelReservation(id, { userId, role }) {
 
   const updated = await updateReservationStatus(id, "CANCELLED");
   return enrichReservationWithCost(updated);
+}
+
+/**
+ * Envoie un email de rappel pour chaque réservation à venir (statut bloquant)
+ * dont le créneau débute dans la fenêtre de rappel et qui n'a pas encore été rappelée.
+ * Marque chaque réservation traitée pour ne pas renvoyer de rappel en double.
+ */
+export async function sendUpcomingReservationReminders() {
+  const now = new Date();
+  const windowEnd = new Date(
+    now.getTime() + REMINDER_WINDOW_MINUTES * 60 * 1000,
+  );
+
+  const reservations = await findReservationsDueForReminder({
+    windowStart: now,
+    windowEnd,
+  });
+
+  const results = [];
+
+  for (const reservation of reservations) {
+    const user = reservation.user;
+    if (!user?.email) {
+      results.push({
+        id: reservation.id,
+        sent: false,
+        reason: "No email address.",
+      });
+      continue;
+    }
+
+    try {
+      await sendReservationReminderEmail({
+        to: user.email,
+        firstName: user.firstName,
+        roomName: reservation.room.name,
+        startAt: reservation.startAt,
+        endAt: reservation.endAt,
+      });
+
+      await markReminderSent(reservation.id, now);
+
+      results.push({
+        id: reservation.id,
+        sent: true,
+        to: user.email,
+      });
+    } catch (emailError) {
+      console.error(
+        `Échec de l'envoi du rappel pour la réservation ${reservation.id}:`,
+        emailError,
+      );
+      results.push({
+        id: reservation.id,
+        sent: false,
+        reason: emailError.message,
+      });
+    }
+  }
+
+  return { processed: reservations.length, results };
 }

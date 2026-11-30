@@ -175,8 +175,46 @@ export async function updateReservationStatus(id, status, client = prisma) {
           name: true,
           capacity: true,
           roomType: true,
+          customRoomType: true,
         },
       },
     },
+  });
+}
+
+export async function findReservationsDueForReminder({
+  windowStart,
+  windowEnd,
+  client = prisma,
+}) {
+  return client.reservation.findMany({
+    where: {
+      status: { in: BLOCKING_STATUSES },
+      startAt: { gt: windowStart, lte: windowEnd },
+      reminderSentAt: null,
+    },
+    include: {
+      room: {
+        select: {
+          id: true,
+          name: true,
+        },
+      },
+      user: {
+        select: {
+          id: true,
+          firstName: true,
+          email: true,
+        },
+      },
+    },
+    orderBy: { startAt: "asc" },
+  });
+}
+
+export async function markReminderSent(id, sentAt, client = prisma) {
+  return client.reservation.update({
+    where: { id },
+    data: { reminderSentAt: sentAt },
   });
 }

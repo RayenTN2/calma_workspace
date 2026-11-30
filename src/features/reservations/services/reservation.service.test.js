@@ -16,6 +16,18 @@ jest.mock("../repositories/reservation.repository", () => ({
   findReservationsByUserId: jest.fn(),
   findAllReservations: jest.fn(),
   updateReservationStatus: jest.fn(),
+  findReservationsDueForReminder: jest.fn(),
+  markReminderSent: jest.fn(),
+}));
+
+jest.mock("@/features/auth/repositories/auth.repository", () => ({
+  findUserById: jest.fn(),
+}));
+
+jest.mock("@/infrastructure/email/mailer", () => ({
+  sendReservationConfirmationEmail: jest.fn(),
+  sendReservationReminderEmail: jest.fn(),
+  sendVerificationEmail: jest.fn(),
 }));
 
 const { prisma } = require("@/infrastructure/database/prisma");
@@ -29,12 +41,20 @@ const {
   findReservationsByUserId,
   findAllReservations,
   updateReservationStatus,
+  findReservationsDueForReminder,
+  markReminderSent,
 } = require("../repositories/reservation.repository");
+const { findUserById } = require("@/features/auth/repositories/auth.repository");
+const {
+  sendReservationConfirmationEmail,
+  sendReservationReminderEmail,
+} = require("@/infrastructure/email/mailer");
 const {
   createReservation,
   getReservationsForUser,
   getReservation,
   cancelReservation,
+  sendUpcomingReservationReminders,
 } = require("./reservation.service");
 
 describe("Reservation Service", () => {
@@ -69,6 +89,11 @@ describe("Reservation Service", () => {
       prisma.$transaction.mockImplementation((callback) => callback(prisma));
       findRoomById.mockResolvedValue(mockRoom);
       findConflictingReservations.mockResolvedValue([]);
+      findUserById.mockResolvedValue({
+        id: userId,
+        firstName: "Rayen",
+        email: "client@example.com",
+      });
       createReservationRecord.mockResolvedValue({
         id: "res-1",
         userId,
@@ -106,6 +131,46 @@ describe("Reservation Service", () => {
           totalAmount: 50.0,
         })
       );
+      expect(findUserById).toHaveBeenCalledWith(userId);
+      expect(sendReservationConfirmationEmail).toHaveBeenCalledTimes(1);
+      const emailCall = sendReservationConfirmationEmail.mock.calls[0][0];
+      expect(emailCall.to).toBe("client@example.com");
+      expect(emailCall.firstName).toBe("Rayen");
+      expect(emailCall.roomName).toBe("Salle Atlas");
+      expect(emailCall.totalAmount).toBe(50);
+    });
+
+    test("still succeeds when confirmation email fails", async () => {
+      prisma.$transaction.mockImplementation((callback) => callback(prisma));
+      findRoomById.mockResolvedValue(mockRoom);
+      findConflictingReservations.mockResolvedValue([]);
+      findUserById.mockResolvedValue({
+        id: userId,
+        firstName: "Rayen",
+        email: "client@example.com",
+      });
+      createReservationRecord.mockResolvedValue({
+        id: "res-email-fail",
+        userId,
+        roomId,
+        purpose: "MEETING",
+        status: "PENDING_PAYMENT",
+        startAt: new Date("2026-11-25T10:00:00+01:00"),
+        endAt: new Date("2026-11-25T12:00:00+01:00"),
+        participants: 6,
+        room: mockRoom,
+      });
+      sendReservationConfirmationEmail.mockRejectedValue(
+        new Error("SMTP down")
+      );
+
+      const result = await createReservation({
+        userId,
+        payload: validPayload,
+      });
+
+      expect(result.id).toBe("res-email-fail");
+      expect(sendReservationConfirmationEmail).toHaveBeenCalledTimes(1);
     });
 
     test("throws 404 when room does not exist", async () => {
@@ -334,6 +399,80 @@ describe("Reservation Service", () => {
         status: 400,
         message: "This reservation is already cancelled.",
       });
+    });
+  });
+
+  describe("sendUpcomingReservationReminders", () => {
+    const now = new Date("2026-11-25T08:00:00+01:00");
+    const soon = new Date("2026-11-25T10:00:00+01:00"); // within 24h window
+    const later = new Date("2026-11-26T10:00:00+01:00"); // outside window
+
+    beforeEach(() => {
+      jest.useFakeTimers().setSystemTime(now);
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    test("sends reminders for upcoming reservations and marks them", async () => {
+      findReservationsDueForReminder.mockResolvedValue([
+        {
+          id: "res-soon",
+          user: { id: userId, firstName: "Rayen", email: "client@example.com" },
+          room: { name: "Salle Atlas" },
+          startAt: soon,
+          endAt: new Date("2026-11-25T12:00:00+01:00"),
+          reminderSentAt: null,
+        },
+        {
+          id: "res-no-email",
+          user: { id: userId, firstName: "Rayen", email: null },
+          room: { name: "Salle Atlas" },
+          startAt: soon,
+          endAt: new Date("2026-11-25T12:00:00+01:00"),
+          reminderSentAt: null,
+        },
+      ]);
+      sendReservationReminderEmail.mockResolvedValue({ messageId: "<x>" });
+      markReminderSent.mockResolvedValue({});
+
+      const result = await sendUpcomingReservationReminders();
+
+      expect(result.processed).toBe(2);
+      expect(sendReservationReminderEmail).toHaveBeenCalledTimes(1);
+      expect(markReminderSent).toHaveBeenCalledWith("res-soon", now);
+      expect(result.results[0]).toMatchObject({ id: "res-soon", sent: true });
+      expect(result.results[1]).toMatchObject({ id: "res-no-email", sent: false });
+    });
+
+    test("does not send reminders when none are due", async () => {
+      findReservationsDueForReminder.mockResolvedValue([]);
+
+      const result = await sendUpcomingReservationReminders();
+
+      expect(result.processed).toBe(0);
+      expect(sendReservationReminderEmail).not.toHaveBeenCalled();
+    });
+
+    test("continues and reports failure when email sending fails", async () => {
+      findReservationsDueForReminder.mockResolvedValue([
+        {
+          id: "res-fail",
+          user: { id: userId, firstName: "Rayen", email: "client@example.com" },
+          room: { name: "Salle Atlas" },
+          startAt: soon,
+          endAt: new Date("2026-11-25T12:00:00+01:00"),
+          reminderSentAt: null,
+        },
+      ]);
+      sendReservationReminderEmail.mockRejectedValue(new Error("SMTP down"));
+
+      const result = await sendUpcomingReservationReminders();
+
+      expect(result.processed).toBe(1);
+      expect(result.results[0]).toMatchObject({ id: "res-fail", sent: false });
+      expect(markReminderSent).not.toHaveBeenCalled();
     });
   });
 });
