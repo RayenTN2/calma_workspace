@@ -54,7 +54,67 @@ export default function PaymentReceiptModal({ receipt, onClose }) {
   if (!receipt) return null;
 
   function handlePrint() {
-    window.print();
+    // Open a print-only window with just the receipt content
+    const printWindow = window.open("", "_blank", "width=800,height=600");
+    if (!printWindow) {
+      // Fallback if popup blocked
+      window.print();
+      return;
+    }
+
+    const receiptHtml = document.getElementById("printable-receipt")?.outerHTML || "";
+    const styles = Array.from(document.styleSheets)
+      .filter(sheet => {
+        try {
+          return sheet.href?.includes("PaymentAgentDashboard") || sheet.href?.includes("PaymentReceiptModal");
+        } catch {
+          return false;
+        }
+      })
+      .map(sheet => {
+        try {
+          return Array.from(sheet.cssRules || sheet.rules || [])
+            .map(rule => rule.cssText)
+            .join("\n");
+        } catch {
+          return "";
+        }
+      })
+      .join("\n");
+
+    printWindow.document.write(`
+      <!DOCTYPE html>
+      <html lang="fr">
+      <head>
+        <meta charset="UTF-8">
+        <title>Reçu ${receipt.receiptNumber}</title>
+        <style>
+          ${styles}
+          @media print {
+            body { margin: 0; padding: 20px; font-family: system-ui, -apple-system, sans-serif; }
+            .receiptDocument { border: none; box-shadow: none; padding: 0; }
+          }
+          @page { margin: 15mm; }
+        </style>
+      </head>
+      <body>
+        ${receiptHtml}
+      </body>
+      </html>
+    `);
+    printWindow.document.close();
+    printWindow.focus();
+    
+    // Wait for content to load, then print
+    printWindow.onload = () => {
+      printWindow.print();
+      // Close after print dialog closes (user prints or cancels)
+      printWindow.onafterprint = () => {
+        printWindow.close();
+      };
+      // Fallback: close after 5 seconds if onafterprint doesn't fire
+      setTimeout(() => printWindow.close(), 5000);
+    };
   }
 
   return (

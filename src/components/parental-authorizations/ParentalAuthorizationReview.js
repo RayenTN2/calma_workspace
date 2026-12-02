@@ -61,7 +61,6 @@ export const NAV_BY_ROLE = Object.freeze({
     links: [
       { href: "/agent-suivi", label: "Planning du jour", icon: CalendarDays },
       PARENTAL_LINK,
-      { href: "/rooms", label: "Disponibilité salles", icon: DoorOpen },
     ],
   },
   AGENT_PAIEMENT: {

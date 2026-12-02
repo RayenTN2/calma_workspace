@@ -35,7 +35,6 @@ describe("ParentalAuthorizationReview — menu selon le rôle", () => {
     expect(hrefs(nav)).toEqual([
       ["Planning du jour", "/agent-suivi"],
       ["Autorisations parentales", "/autorisations-parentales"],
-      ["Disponibilité salles", "/rooms"],
     ]);
     expect(screen.getByText("ESPACE ACCUEIL")).toBeInTheDocument();
     // Aucun appel aux API du gérant (elles renverraient 403).
