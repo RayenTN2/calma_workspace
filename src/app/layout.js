@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 
 export const metadata = {
   title: "Calma Workspace",
-  description: "Trouvez et réservez simplement votre espace de travail.",
+  description: "Réservation de salles pour un centre de travail et d'étude collaboratif",
 };
 
 export default function RootLayout({ children }) {

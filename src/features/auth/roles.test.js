@@ -12,7 +12,7 @@ describe("getHomePathForRole", () => {
     [ROLES.USER, "/rooms"],
     [ROLES.GERANT, "/gerant/salles"],
     [ROLES.AGENT_PAIEMENT, "/agent-paiement"],
-    [ROLES.AGENT_SUIVI, "/autorisations-parentales"],
+    [ROLES.AGENT_SUIVI, "/agent-suivi"],
   ])("%s arrive sur %s", (role, path) => {
     expect(getHomePathForRole(role)).toBe(path);
   });

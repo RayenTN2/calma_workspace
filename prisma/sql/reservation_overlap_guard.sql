@@ -1,14 +1,16 @@
 -- Apply with: npx prisma db execute --file prisma/sql/reservation_overlap_guard.sql
--- The default matches availability/config.js today. Keep both settings aligned
--- until the application reads this setting as well.
+-- buffer_minutes DOIT valoir BOOKING_BUFFER_MINUTES (src/features/availability/config.js,
+-- 15 min par défaut). Avec 0, deux demandes simultanées séparées de moins de 15 min
+-- étaient toutes deux acceptées (constaté lors de la vérification d'intégration S2-T16).
+-- Le script peut être relancé : il réaligne la valeur sur une base existante.
 CREATE TABLE IF NOT EXISTS reservation_settings (
   id smallint PRIMARY KEY CHECK (id = 1),
   buffer_minutes integer NOT NULL CHECK (buffer_minutes >= 0)
 );
 
 INSERT INTO reservation_settings (id, buffer_minutes)
-VALUES (1, 0)
-ON CONFLICT (id) DO NOTHING;
+VALUES (1, 15)
+ON CONFLICT (id) DO UPDATE SET buffer_minutes = EXCLUDED.buffer_minutes;
 
 CREATE OR REPLACE FUNCTION prevent_reservation_overlap()
 RETURNS trigger

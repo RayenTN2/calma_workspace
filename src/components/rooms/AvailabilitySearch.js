@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Armchair, CalendarDays, CheckCircle2, Clock3, DoorOpen, LogIn, Monitor, Search, Users, Receipt } from "lucide-react";
+import { Armchair, Banknote, CalendarDays, CheckCircle2, Clock3, DoorOpen, LogIn, Monitor, Search, Users, Receipt } from "lucide-react";
 import LogoutButton from "@/components/auth/LogoutButton";
 import Brand from "@/components/Brand";
 import ParentalAuthorizationPanel from "@/components/parental-authorizations/ParentalAuthorizationPanel";
 import styles from "./AvailabilitySearch.module.css";
+import paymentStyles from "@/components/agent-paiement/PaymentAgentDashboard.module.css";
 import {
   BOOKING_MAX_DURATION_MINUTES,
   BOOKING_MIN_DURATION_MINUTES,
@@ -199,6 +200,34 @@ export default function AvailabilitySearch({ user }) {
 
   return (
     <main className={styles.shell}>
+      {user?.role === "AGENT_PAIEMENT" ? (
+      <aside className={paymentStyles.sidebar}>
+        <Brand />
+        <div className={paymentStyles.workspaceLabel}>ESPACE DE GESTION</div>
+        <nav className={paymentStyles.nav} aria-label="Navigation agent de paiement">
+          <Link className={paymentStyles.navLink} href="/agent-paiement">
+            <Banknote size={18} strokeWidth={1.8} />
+            <span>Encaissement &amp; Reçus</span>
+          </Link>
+          <Link className={`${paymentStyles.navLink} ${paymentStyles.navActive}`} href="/agent-paiement/salles" aria-current="page">
+            <DoorOpen size={18} strokeWidth={1.8} />
+            <span>Disponibilité salles</span>
+          </Link>
+        </nav>
+        <div className={paymentStyles.sidebarBottom}>
+          <div className={paymentStyles.profileCard}>
+            <span className={paymentStyles.avatar} aria-hidden="true">
+              {[user.firstName, user.lastName].filter(Boolean).map((part) => part[0]).join("").toLocaleUpperCase("fr") || "AP"}
+            </span>
+            <span className={paymentStyles.profileText}>
+              <strong>Agent de paiement</strong>
+              <small>{[user.firstName, user.lastName].filter(Boolean).join(" ")}</small>
+            </span>
+          </div>
+          <LogoutButton className={paymentStyles.logoutLink} />
+        </div>
+      </aside>
+      ) : (
       <aside className={styles.sidebar}>
         <Brand />
         <div className={styles.workspaceLabel}>ESPACE DE GESTION</div>
@@ -229,10 +258,11 @@ export default function AvailabilitySearch({ user }) {
           )}
         </div>
       </aside>
+      )}
 
       <section className={styles.mainArea}>
         <header className={styles.topbar}>
-          <div className={styles.breadcrumb}>Espace personnel <span>/</span> <strong>Recherche de salle</strong></div>
+          <div className={styles.breadcrumb}>{user?.role === "AGENT_PAIEMENT" ? <>Agent de paiement <span>/</span> <strong>Disponibilité salles</strong></> : <>Espace personnel <span>/</span> <strong>Recherche de salle</strong></>}</div>
           <div className={styles.topbarRight}><span className={styles.onlineDot} /> Espaces disponibles</div>
         </header>
 

@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
+  Banknote,
+  CalendarDays,
   Check,
   Download,
   DoorOpen,
@@ -38,6 +40,42 @@ function roleLabel(role) {
   if (role === "GERANT") return "Gérant";
   if (role === "AGENT_PAIEMENT") return "Agent de paiement";
   return "Agent de suivi";
+}
+
+const PARENTAL_LINK = { href: "/autorisations-parentales", label: "Autorisations parentales", icon: FileCheck2 };
+
+// Menu de la page selon le rôle : chaque agent retrouve les liens de son propre espace.
+// (Avant, tous les rôles voyaient le menu du gérant, sans accès au planning de l'agent
+// de suivi, et « Salles » menait les agents à « Accès refusé ».)
+export const NAV_BY_ROLE = Object.freeze({
+  GERANT: {
+    label: "ESPACE DE GESTION",
+    links: [
+      { href: "/gerant/salles", label: "Salles", icon: DoorOpen, count: "rooms" },
+      { href: "/gerant/salles", label: "Équipements", icon: Monitor, count: "equipment" },
+      PARENTAL_LINK,
+    ],
+  },
+  AGENT_SUIVI: {
+    label: "ESPACE ACCUEIL",
+    links: [
+      { href: "/agent-suivi", label: "Planning du jour", icon: CalendarDays },
+      PARENTAL_LINK,
+      { href: "/rooms", label: "Disponibilité salles", icon: DoorOpen },
+    ],
+  },
+  AGENT_PAIEMENT: {
+    label: "ESPACE CAISSE",
+    links: [
+      { href: "/agent-paiement", label: "Encaissement & Reçus", icon: Banknote },
+      { href: "/agent-paiement/salles", label: "Disponibilité salles", icon: DoorOpen },
+      PARENTAL_LINK,
+    ],
+  },
+});
+
+function navForRole(role) {
+  return NAV_BY_ROLE[role] ?? { label: "ESPACE DE GESTION", links: [PARENTAL_LINK] };
 }
 
 export default function ParentalAuthorizationReview({ user }) {
@@ -137,26 +175,30 @@ export default function ParentalAuthorizationReview({ user }) {
     ? authorizations
     : authorizations.filter((authorization) => authorization.status === statusFilter);
 
+  const nav = navForRole(user?.role);
+
   return (
     <main className={styles.shell}>
       <aside className={managerStyles.sidebar}>
         <Brand />
-        <div className={managerStyles.workspaceLabel}>ESPACE DE GESTION</div>
+        <div className={managerStyles.workspaceLabel}>{nav.label}</div>
         <nav className={managerStyles.nav} aria-label="Navigation principale">
-          <Link className={managerStyles.navLink} href="/gerant/salles">
-            <DoorOpen size={18} strokeWidth={1.8} />
-            <span>Salles</span>
-            {roomCount !== null && <span className={managerStyles.navCount}>{roomCount}</span>}
-          </Link>
-          <Link className={managerStyles.navLink} href="/gerant/salles">
-            <Monitor size={18} strokeWidth={1.8} />
-            <span>Équipements</span>
-            {equipmentCount !== null && <span className={managerStyles.navCount}>{equipmentCount}</span>}
-          </Link>
-          <Link className={`${managerStyles.navLink} ${managerStyles.navActive}`} href="/autorisations-parentales" aria-current="page">
-            <FileCheck2 size={18} strokeWidth={1.8} />
-            <span>Autorisations parentales</span>
-          </Link>
+          {nav.links.map(({ href, label, icon: Icon, count }) => {
+            const active = href === PARENTAL_LINK.href;
+            const countValue = count === "rooms" ? roomCount : count === "equipment" ? equipmentCount : null;
+            return (
+              <Link
+                key={label}
+                className={`${managerStyles.navLink} ${active ? managerStyles.navActive : ""}`}
+                href={href}
+                aria-current={active ? "page" : undefined}
+              >
+                <Icon size={18} strokeWidth={1.8} />
+                <span>{label}</span>
+                {countValue !== null && <span className={managerStyles.navCount}>{countValue}</span>}
+              </Link>
+            );
+          })}
         </nav>
         <div className={managerStyles.sidebarBottom}>
           <div className={managerStyles.profileCard}>

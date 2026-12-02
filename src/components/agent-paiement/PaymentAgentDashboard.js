@@ -270,7 +270,7 @@ export default function PaymentAgentDashboard({ user }) {
             <Banknote size={18} strokeWidth={1.8} />
             <span>Encaissement & Reçus</span>
           </Link>
-          <Link className={styles.navLink} href="/rooms">
+          <Link className={styles.navLink} href="/agent-paiement/salles">
             <DoorOpen size={18} strokeWidth={1.8} />
             <span>Disponibilité salles</span>
           </Link>
