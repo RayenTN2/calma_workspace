@@ -223,13 +223,6 @@ export default function DailyPlanning({
             <FileCheck2 size={18} strokeWidth={1.8} aria-hidden="true" />
             Autorisations parentales
           </Link>
-          <Link
-            href="/rooms"
-            className="flex items-center gap-2.5 rounded-[9px] px-3 py-2.5 text-[#4a5b52] hover:bg-[#f4f7f4] hover:text-[#1f3128]"
-          >
-            <DoorOpen size={18} strokeWidth={1.8} aria-hidden="true" />
-            Disponibilité salles
-          </Link>
         </nav>
         <div className="mt-auto flex flex-col gap-3 border-t border-[#e4e9e5] pt-4">
           <div className="flex items-center gap-2.5">
