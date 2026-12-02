@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
+  Bell,
   CalendarDays,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -139,6 +141,29 @@ export default function DailyPlanning({
   const [now, setNow] = useState(() => new Date());
   // Incrémenté par le bouton « Actualiser » pour relancer le chargement.
   const [reloadToken, setReloadToken] = useState(0);
+  // État pour l'envoi des rappels
+  const [sendingReminders, setSendingReminders] = useState(false);
+  const [reminderResult, setReminderResult] = useState(null);
+
+  async function sendReminders() {
+    setSendingReminders(true);
+    setReminderResult(null);
+    try {
+      const response = await fetch("/api/reservations/reminders", {
+        method: "POST",
+        credentials: "same-origin",
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "Erreur lors de l'envoi des rappels.");
+      setReminderResult({ success: true, processed: data.processed, results: data.results });
+    } catch (err) {
+      setReminderResult({ success: false, message: err.message });
+    } finally {
+      setSendingReminders(false);
+      // Effacer le message après 5 secondes
+      setTimeout(() => setReminderResult(null), 5000);
+    }
+  }
 
   // Chargement initial, au changement de jour, sur « Actualiser », puis automatiquement.
   useEffect(() => {
@@ -303,6 +328,16 @@ export default function DailyPlanning({
               >
                 <RefreshCw size={15} aria-hidden="true" /> Actualiser
               </button>
+              <button
+                type="button"
+                onClick={sendReminders}
+                disabled={sendingReminders}
+                className="flex h-9 items-center gap-1.5 rounded-lg bg-[#4a5b52] px-3 text-sm font-semibold text-white hover:bg-[#3d4a42] disabled:opacity-70 disabled:cursor-wait"
+                title="Envoyer les rappels par email pour les réservations dans les 24h"
+              >
+                <Bell size={15} aria-hidden="true" />
+                {sendingReminders ? "Envoi…" : "Rappels"}
+              </button>
             </div>
           </section>
 
@@ -310,6 +345,31 @@ export default function DailyPlanning({
             <p role="alert" className="flex items-start gap-2 rounded-xl border border-[#e6bfb5] bg-[#fff0ee] px-3.5 py-3 text-sm text-[#a2473e]">
               <AlertCircle size={18} className="mt-px shrink-0" aria-hidden="true" />
               <span>{error}</span>
+            </p>
+          ) : null}
+
+          {reminderResult ? (
+            <p
+              role={reminderResult.success ? "status" : "alert"}
+              className={`flex items-start gap-2 rounded-xl px-3.5 py-3 text-sm ${
+                reminderResult.success
+                  ? "border border-[#b9d6c4] bg-[#e6f1e9] text-[#245641]"
+                  : "border border-[#e6bfb5] bg-[#fff0ee] text-[#a2473e]"
+              }`}
+            >
+              {reminderResult.success ? (
+                <>
+                  <CheckCircle2 size={18} className="mt-px shrink-0" aria-hidden="true" />
+                  <span>
+                    {reminderResult.processed} réservation(s) traitée(s), {reminderResult.results?.filter(r => r.sent).length || 0} rappel(s) envoyé(s).
+                  </span>
+                </>
+              ) : (
+                <>
+                  <AlertCircle size={18} className="mt-px shrink-0" aria-hidden="true" />
+                  <span>{reminderResult.message}</span>
+                </>
+              )}
             </p>
           ) : null}
 
